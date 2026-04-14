@@ -22,6 +22,28 @@ Go Test (single binary)
 
 No dev server startup. No MSW. No mocks. One command, real data, real screenshots.
 
+## Why this over Playwright E2E + MSW?
+
+**Zero mock drift.** Playwright E2E relies on MSW mock handlers that you maintain by hand. When the backend API changes, mocks don't update — tests pass but production breaks. This approach calls the real service layer. Backend changes are reflected in screenshots immediately.
+
+**Single process, no coordination.** Playwright E2E needs 3 things running: Vite dev server → MSW init → browser. They have startup ordering dependencies. The Go approach is one test binary — `httptest.NewServer` starts instantly, no port readiness checks, no `webServer` config.
+
+**Deterministic data.** MSW seed data uses faker to generate 100 random orders — you can't control which order is dispatched vs cancelled. With Go you create exactly what you need:
+
+```go
+dispatched := createOrder(t, db, engine, orderDefaults{CustomerName: "Alice", ...})
+advanceOrder(t, engine, dispatched.ID, "receive_order", "pay_begin_auth", "pay_authorize_success", ...)
+
+cancelled := createOrder(t, db, engine, orderDefaults{CustomerName: "Dave", ...})
+advanceOrder(t, engine, cancelled.ID, "receive_order", "request_cancel", ...)
+```
+
+Every screenshot has precise, reproducible data behind it.
+
+**Full-stack coverage in one test.** A single test verifies the entire chain: DB schema → business logic / state transitions → API serialization → frontend rendering. If any layer breaks, the screenshot shows it. Playwright E2E + MSW only tests the frontend rendering layer.
+
+**Screenshots as PR artifacts.** Screenshots save to `tests/screenshots/` and can be committed to git. PR reviewers see the rendered output for every lifecycle state directly on GitHub — no need to checkout and run locally.
+
 ## Iteration loop
 
 ```
